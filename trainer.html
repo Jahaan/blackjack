@@ -384,10 +384,11 @@
   .res-bar.big { height: 22px; }
   .res-bar i { display: block; height: 100%; }
   .o-bj { background: #1f7a49; } .o-win { background: var(--win); } .o-push { background: var(--push); opacity: .55; } .o-sur { background: #e9a39b; } .o-lose { background: var(--lose); }
+  .res-view { margin: 4px 0 8px; max-width: 280px; }
   .res-t { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
   .res-t th { text-align: right; font-weight: 600; color: var(--ink-soft); font-size: 11.5px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
   .res-t td { text-align: right; padding: 6px; border-bottom: 1px solid var(--line); }
-  .res-t th:first-child, .res-t td:first-child { text-align: left; }
+  .res-t th:first-child, .res-t td:first-child { text-align: left; white-space: nowrap; }
   .res-t td.bar { width: 28%; min-width: 80px; }
   .res-t .pos { color: var(--win); } .res-t .neg { color: var(--lose); }
   .res-t small { display: block; white-space: nowrap; color: var(--ink-soft); font-size: 11px; }
@@ -1160,15 +1161,28 @@
     var O = stats.outc = stats.outc || { byBet: {}, dbl: [0, 0, 0, 0] };
     var row = O.byBet[h.bet] = O.byBet[h.bet] || [0, 0, 0, 0, 0, 0, 0];
     row[0]++; row[outcomeOf(h)]++; row[6] = Math.round((row[6] + (h.actual || 0)) * 100) / 100;
+    outcAddTC(h);
     h.res.forEach(function (r, i) {
       if (!/×2/.test((h.you || [])[i] || '')) return;
       O.dbl[0]++; O.dbl[r === 'win' ? 1 : r === 'push' ? 2 : 3]++;
     });
   }
+  function tcBucket(tc) { return Math.max(-3, Math.min(6, Math.floor(tc))); }   // ≤ −3 … +6 or more
+  function outcAddTC(h) {
+    if (h.tc == null || !isFinite(h.tc)) return;
+    var O = stats.outc; O.byTC = O.byTC || {};
+    var k = tcBucket(h.tc), row = O.byTC[k] = O.byTC[k] || [0, 0, 0, 0, 0, 0, 0, 0];
+    row[0]++; row[outcomeOf(h)]++; row[6] = Math.round((row[6] + (h.actual || 0)) * 100) / 100; row[7] += h.bet;
+  }
   if (!stats.outcSeeded) {                         // start from the saved hand history (last 1,000 hands)
     stats.outc = { byBet: {}, dbl: [0, 0, 0, 0] };
     (stats.handLog || []).forEach(outcAdd);
     stats.outcSeeded = true; stats.outcFrom = (stats.handLog || []).length;
+  }
+  if (!stats.outc.byTC) {                          // by-TC view added later: seed it from the saved hand history
+    stats.outc.byTC = {};
+    (stats.handLog || []).forEach(function (h) { if (h && h.res && h.res.length && h.bet > 0) outcAddTC(h); });
+    stats.outcTCFrom = (stats.handLog || []).length;
   }
   if (!stats.accSeeded) {
     stats.acc = stats.acc || { play: [], bet: [], quiz: [] };
@@ -2220,9 +2234,14 @@
   var SHORT = { H: 'Hit', S: 'Stand', D: 'Double', P: 'Split', R: 'Surr', I: 'Ins', N: 'No ins' };
   var RES = { win: 'Win', lose: 'Lose', bust: 'Bust', push: 'Push', bj: 'BJ', sur: 'Surr' };
   function sgn(x, d) { var v = Math.round(x * Math.pow(10, d)) / Math.pow(10, d); return (v > 0 ? '+' : '') + v.toFixed(d); }
+  var resView = 'bet';
+  try { if (localStorage.getItem('trainer-res-view') === 'tc') resView = 'tc'; } catch (e) {}
   function renderResults() {
     var body = document.getElementById('resBody'), O = stats.outc || { byBet: {}, dbl: [0, 0, 0, 0] };
     var bets = Object.keys(O.byBet).map(Number).sort(function (a, b) { return a - b; });
+    var byTC = resView === 'tc', T = O.byTC || {}, tcs = Object.keys(T).map(Number).sort(function (a, b) { return a - b; });
+    var sg = function (v) { return v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0'; };
+    var tcLabel = function (k) { return k <= -3 ? '< −2' : k >= 6 ? '+6 up' : sg(k); };
     var tot = [0, 0, 0, 0, 0, 0, 0];
     bets.forEach(function (b) { O.byBet[b].forEach(function (v, i) { tot[i] += v; }); });
     document.getElementById('resSub').textContent = tot[0] ? tot[0] + ' hands · won ' + Math.round((tot[1] + tot[2]) / tot[0] * 100) + '%' : 'won / lost / pushed by bet size';
@@ -2236,11 +2255,14 @@
     };
     var sgn = function (v, d) { var z = fmtSigned(v, d); return '<span class="' + (v > 0 ? 'pos' : v < 0 ? 'neg' : '') + '">' + z + '</span>'; };
     var row = function (label, r) {
-      return '<tr><td>' + label + '</td><td>' + r[0] + '</td><td class="bar">' + bar(r) + '</td><td>' + pc(r[1] + r[2], r[0]) + '%' + (r[1] ? ' <small>' + pc(r[1], r[0]) + '% BJ</small>' : '') + '</td><td>' + pc(r[4], r[0]) + '%</td><td class="hide-s">' + pc(r[3], r[0]) + '%</td><td class="hide-s">' + pc(r[5], r[0]) + '%</td><td>' + sgn(r[6], 1) + '</td><td class="hide-s">' + sgn(r[6] / r[0], 3) + '</td></tr>';
+      return '<tr><td>' + label + '</td><td>' + r[0] + (byTC && r[7] ? ' <small class="hide-s">avg bet ' + (Math.round(r[7] / r[0] * 10) / 10) + 'u</small>' : '') + '</td><td class="bar">' + bar(r) + '</td><td>' + pc(r[1] + r[2], r[0]) + '%' + (r[1] ? ' <small>' + pc(r[1], r[0]) + '% BJ</small>' : '') + '</td><td>' + pc(r[4], r[0]) + '%</td><td class="hide-s">' + pc(r[3], r[0]) + '%</td><td class="hide-s">' + pc(r[5], r[0]) + '%</td><td>' + sgn(r[6], 1) + '</td><td class="hide-s">' + sgn(r[6] / r[0], 3) + '</td></tr>';
     };
     var h = bar(tot, true) + '<div class="res-legend">' + SEG.map(function (sg) { return '<span><i class="' + sg[1] + '"></i>' + sg[2] + ' <b>' + pc(tot[sg[0]], tot[0]) + '%</b> (' + tot[sg[0]] + ')</span>'; }).join('') + '</div>';
-    h += '<table class="res-t"><thead><tr><th>Bet</th><th>Hands</th><th></th><th>Won</th><th>Lost</th><th class="hide-s">Push</th><th class="hide-s">Surr.</th><th>Net</th><th class="hide-s">Per hand</th></tr></thead><tbody>' +
-      bets.map(function (b) { return row(b + 'u', O.byBet[b]); }).join('') + (bets.length > 1 ? row('<b>All</b>', tot) : '') + '</tbody></table>';
+    h += '<div class="tabs res-view" role="group" aria-label="Group results by"><button type="button" data-rv="bet"' + (byTC ? '' : ' class="on"') + '>By bet size</button><button type="button" data-rv="tc"' + (byTC ? ' class="on"' : '') + '>By true count</button></div>';
+    h += '<table class="res-t"><thead><tr><th>' + (byTC ? 'TC' : 'Bet') + '</th><th>Hands</th><th></th><th>Won</th><th>Lost</th><th class="hide-s">Push</th><th class="hide-s">Surr.</th><th>Net</th><th class="hide-s">Per hand</th></tr></thead><tbody>' +
+      (byTC ? tcs.map(function (k) { return row(tcLabel(k), T[k]); }).join('') : bets.map(function (b) { return row(b + 'u', O.byBet[b]); }).join('')) +
+      ((byTC ? tcs.length : bets.length) > 1 ? row('<b>All</b>', byTC ? tcs.reduce(function (a, k) { return a.map(function (v, i) { return v + (T[k][i] || 0); }); }, [0, 0, 0, 0, 0, 0, 0, 0]) : tot) : '') + '</tbody></table>';
+    if (byTC) h += '<p class="hint" style="margin-top:8px">True count when the hand was dealt, floored: "+2" means TC +2.0 up to +2.9, "< −2" means below −2. Net and per hand are in units, so bigger bets at high counts count for more here.' + (stats.outcTCFrom ? ' Started from your saved hand history (last ' + stats.outcTCFrom + ' hands).' : '') + '</p>';
     var d = O.dbl;
     if (d[0]) h += '<p class="hint" style="margin-top:10px">Doubled hands: won <b>' + pc(d[1], d[0]) + '%</b>, pushed ' + pc(d[2], d[0]) + '%, lost ' + pc(d[3], d[0]) + '% (' + d[0] + ' doubles).</p>';
     h += '<p class="hint">A hand counts once by its starting bet. Split hands count as won or lost by their combined result; net units include insurance. For reference, basic strategy wins about 42% of hands (incl. ~4.5% blackjacks), pushes about 8.5% and loses about 49% — you make it back on blackjacks paying 3:2 and doubles.' +
@@ -3236,6 +3258,10 @@
     var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(renderUnits, 120); });
     var rc = document.getElementById('resCard');
     try { if (localStorage.getItem('trainer-res-open') === '1') rc.open = true; } catch (e) {}
+    rc.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-rv]'); if (!b) return;
+      resView = b.getAttribute('data-rv'); try { localStorage.setItem('trainer-res-view', resView); } catch (err) {} renderResults();
+    });
     rc.addEventListener('toggle', function () { try { localStorage.setItem('trainer-res-open', rc.open ? '1' : '0'); } catch (e) {} renderResults(); });
     var uc = document.getElementById('unitsCard');
     try { if (localStorage.getItem('trainer-units-open') === '1') uc.open = true; } catch (e) {}
