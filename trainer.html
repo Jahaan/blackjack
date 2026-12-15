@@ -997,7 +997,7 @@
     <div class="units-tools"><div class="units-legend" data-legend></div></div>
     <div class="units-chart" data-chart role="img" aria-label="Net units over hands"></div>
     <div class="units-tip" data-tip role="status"></div>
-    <div class="note">Solid lines use the cards you were dealt (theoretical value of your two cards vs the dealer's upcard). Dashed lines use only the true count when you bet, with the basic-strategy edge at that count. Dash-dot lines also use the true count: <b>your play + your bets</b> = your bet × the edge for how you're graded (index-play table when deviations grading is on) minus what your misplays cost; <b>perfect play + perfect bets</b> = the ramp's bet × the edge with index plays and insurance. Edges are measured by simulation. Click a legend item to show or hide a line. Esc closes.</div>
+    <div class="note">Solid lines use the cards you were dealt (theoretical value of your two cards vs the dealer's upcard). Dashed lines use only the true count when you bet, with the basic-strategy edge at that count. Dash-dot lines also use the true count: <b>your play + your bets</b> = your bet × the edge for how you're graded (index-play table when deviations grading is on) minus what your misplays cost; <b>perfect play + perfect bets</b> = the ramp's bet × the edge with index plays and insurance. The dotted gray <b>flat 1 unit</b> line is what you'd expect betting 1 unit every hand with basic strategy (the house edge at each hand's true count, no bet spread). Edges are measured by simulation. Click a legend item to show or hide a line. Esc closes.</div>
   </div>
 </div>
 
@@ -2343,9 +2343,10 @@
     { key: 'tcYou', name: 'Theo · your bets, basic strategy (true count)', short: 'Your bets · basic (TC)', color: 'var(--series-4)', dash: '6 4', fmtd: 2 },
     { key: 'tcRamp', name: 'Theo · ramp bets, basic strategy (true count)', short: 'Ramp bets · basic (TC)', color: 'var(--series-5)', dash: '6 4', fmtd: 2 },
     { key: 'tcPlay', name: 'Theo · your play + your bets (true count)', short: 'Your play + bets (TC)', color: 'var(--series-6)', dash: '9 3 2 3', fmtd: 2 },
-    { key: 'tcPerf', name: 'Theo · perfect play + perfect bets (true count)', short: 'Perfect play + bets (TC)', color: 'var(--series-7)', dash: '9 3 2 3', fmtd: 2 }
+    { key: 'tcPerf', name: 'Theo · perfect play + perfect bets (true count)', short: 'Perfect play + bets (TC)', color: 'var(--series-7)', dash: '9 3 2 3', fmtd: 2 },
+    { key: 'flat1', name: 'Theo · flat 1 unit, basic strategy (true count)', short: 'Flat 1u · basic (TC)', color: 'var(--ink-soft)', dash: '2 3', fmtd: 2 }
   ];
-  var lineOn = { act: true, you3: true, perf3: true, tcYou: true, tcRamp: true, tcPlay: true, tcPerf: true };
+  var lineOn = { act: true, you3: true, perf3: true, tcYou: true, tcRamp: true, tcPlay: true, tcPerf: true, flat1: true };
   try { Object.assign(lineOn, JSON.parse(localStorage.getItem('trainer-units-lines') || '{}')); } catch (e) {}
   function fmtSigned(v, d) { var z = Math.round(v * Math.pow(10, d)) / Math.pow(10, d); return (z > 0 ? '+' : '') + z; }
 
@@ -2363,7 +2364,9 @@
       }
       return out;
     }
-    return { n: n, vals: { act: act, you3: cum(stats.evHistory), perf3: cum(stats.evpHistory), tcYou: cum(stats.tcHistory), tcRamp: cum(stats.tcRampHistory), tcPlay: cum(stats.tcPlayHistory), tcPerf: cum(stats.tcPerfHistory) } };
+    return { n: n, vals: { act: act, you3: cum(stats.evHistory), perf3: cum(stats.evpHistory), tcYou: cum(stats.tcHistory), tcRamp: cum(stats.tcRampHistory), tcPlay: cum(stats.tcPlayHistory), tcPerf: cum(stats.tcPerfHistory),
+      // 1 unit every hand, basic strategy: the edge at each hand's true count (no betting, no index plays)
+      flat1: cum((stats.tcSeries || []).map(function (tc) { return tc === null || tc === undefined ? null : Math.round(edgeAt(tc, false, !settings.ls) * 10000) / 10000; })) } };
   }
   function legendHTML(D, small) {
     return SERIES.filter(function (sr) { return D.vals[sr.key]; }).map(function (sr) {
