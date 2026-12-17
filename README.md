@@ -83,3 +83,7 @@ python3 -m http.server 4599
 ## Offline / install
 
 Both pages work offline. A service worker (`sw.js`) saves a copy of the pages and icons the first time you open the site; after that it always fetches the latest version when you're online and falls back to the saved copy when you're not. Stats are kept in your browser's localStorage, so they work offline too. You can also install it as an app (`manifest.webmanifest`): on iPhone, Share → Add to Home Screen; on Android / desktop Chrome, Install app.
+
+## Sync between devices
+
+Settings → **Sync code**: enter the same code on each device and tap **Turn on sync**. Stats (not settings) are saved under that code via `api/sync.js` (a Vercel function backed by a Vercel Blob store; the code is SHA-256 hashed in the browser and only the hash is sent). Each device pushes a few seconds after every hand and pulls when opened, when it comes back online, and every minute while idle. Newer stats from another device load between hands. If two devices both played since the last sync you're asked which to keep. Anyone who knows a code can read and overwrite its stats, so use something not easy to guess.

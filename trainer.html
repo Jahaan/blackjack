@@ -288,6 +288,10 @@
     height: 56px; min-width: 180px; padding: 0 28px; border: none; border-radius: 999px; background: var(--accent); color: #1c1608;
     font: 800 18px/1 var(--sans); letter-spacing: .02em; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35);
   }
+  .sync-box { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  .sync-box input { width: 170px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; }
+  .sync-acts { display: flex; gap: 8px; align-items: center; margin: 6px 0 2px; flex-wrap: wrap; }
+  .sync-acts [hidden] { display: none; }
   .start-ov h3 { margin: 0; color: #f7e7b8; font-size: 18px; }
   .shoe-sum { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; max-width: 460px; }
   .ss-spark { flex: 1 0 100%; padding: 8px 10px 6px; border-radius: 10px; background: rgba(4,20,12,.92); color: rgba(238,245,239,.8); font-size: 11px; }
@@ -900,6 +904,11 @@
         <div class="set-row"><label for="setShow">Show count (training wheels)</label><span class="switch"><input type="checkbox" id="setShow"><span></span></span></div>
         <div class="hint">True count = running count ÷ decks remaining. Running count answers must be exact; true count answers are accepted if rounded, truncated, or within ±0.5. Deviations use the Illustrious 18 &amp; Fab 4 indices.</div>
         <div class="hint"><b>Bet ramp:</b> bet (true count − 1) units, minimum 1, up to your spread. TC +2 → 1, +3 → 2, +4 → 3, +5 → 4… Graded on the true count floored or rounded; within 1 unit counts as right (within 2 from TC +5 up).</div>
+        <div class="sync-box">
+          <div class="set-row"><label for="syncCode">Sync code</label><input id="syncCode" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="same code on each device"></div>
+          <div class="sync-acts"><button type="button" class="chip-btn" id="syncConnect">Turn on sync</button><button type="button" class="chip-btn" id="syncNow" hidden>Sync now</button><button type="button" class="link-btn" id="syncOff" hidden>Turn off</button></div>
+          <div class="hint" id="syncStatus">Sync your stats between devices: enter the same code on each one. Anyone who knows the code can see and change those stats, so pick something not easy to guess.</div>
+        </div>
         <div class="hint"><button class="link-btn" id="resetBtn" type="button">Reset all stats</button></div>
       </div>
     </aside>
@@ -1067,7 +1076,7 @@
   }
   function save() {
     for (var tries = 0; tries < 6; tries++) {
-      try { localStorage.setItem(KEY, JSON.stringify({ settings: settings, stats: stats })); return; }
+      try { localStorage.setItem(KEY, JSON.stringify({ settings: settings, stats: stats })); if (window.__syncSoon) window.__syncSoon(); return; }
       catch (e) { if (!thinOldest()) return; }
     }
   }
@@ -3504,6 +3513,87 @@
   document.getElementById('quizNowBtn').addEventListener('click', function () {
     quizNext = true; setFeedback('', '?', 'You will be quizzed on the count after this hand.');
   });
+  // ---------- Sync stats between devices (sync code → /api/sync, stored in Vercel Blob) ----------
+  (function () {
+    var SK = 'trainer-sync', st = null;
+    try { st = JSON.parse(localStorage.getItem(SK) || 'null'); } catch (e) {}
+    var codeIn = document.getElementById('syncCode'), status = document.getElementById('syncStatus');
+    var btnOn = document.getElementById('syncConnect'), btnNow = document.getElementById('syncNow'), btnOff = document.getElementById('syncOff');
+    var timer = null, busy = false;
+    function keep() { try { if (st) localStorage.setItem(SK, JSON.stringify(st)); else localStorage.removeItem(SK); } catch (e) {} }
+    function sig() { return [stats.hands, stats.decisions, stats.quizzes, stats.shoes, stats.net].join('|'); }
+    function dirty() { return !!st && st.sig !== sig(); }
+    function idle() { return !pending || ['START', 'BET', 'DEAL'].some(function (a) { return pending.legal.indexOf(a) >= 0; }); }
+    function say(t) { status.textContent = t; }
+    function ui() {
+      btnOn.hidden = !!st; btnNow.hidden = btnOff.hidden = !st; codeIn.disabled = !!st;
+      if (st) codeIn.value = st.code || '';
+    }
+    function when(rev) { return rev ? new Date(rev).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never'; }
+    async function hash(code) {
+      var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('count-trainer:' + code.trim().toLowerCase()));
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    }
+    function apply(remote, rev) {                 // take the other device's stats: save them and reload at a safe moment
+      st.rev = rev; st.sig = null; st.pendingApply = true; keep();
+      try { localStorage.setItem(KEY, JSON.stringify({ settings: settings, stats: remote.stats })); } catch (e) { say('Couldn\'t save synced stats on this device (storage full).'); return; }
+      location.reload();
+    }
+    async function push(force) {
+      var r = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: st.id, base: st.rev || 0, force: !!force, data: { stats: stats, from: navigator.userAgent.slice(0, 80) } }) });
+      if (r.status === 409) return 'conflict';
+      if (!r.ok) throw new Error('push ' + r.status);
+      st.rev = (await r.json()).rev; st.sig = sig(); keep();
+      say('Synced · ' + when(st.rev)); return 'ok';
+    }
+    async function sync(userAsked) {
+      if (!st || busy) return;
+      if (!navigator.onLine) { say('Offline · will sync when you\'re back online.' + (dirty() ? ' Unsynced changes on this device.' : '')); return; }
+      busy = true;
+      try {
+        var r = await fetch('/api/sync?id=' + st.id, { cache: 'no-store' });
+        if (r.status === 404) { await push(false); return; }
+        if (!r.ok) throw new Error('pull ' + r.status);
+        var j = await r.json();
+        if (j.rev === st.rev) { if (dirty()) { if ((await push(false)) === 'conflict') await sync(userAsked); } else say('Synced · ' + when(st.rev)); return; }
+        // another device saved since we last synced
+        if (!dirty()) { if (idle() || userAsked) apply(j.data, j.rev); else say('Newer stats from another device — they\'ll load at the next shoe or when you tap Sync now.'); return; }
+        var h = j.data && j.data.stats ? j.data.stats.hands : '?';
+        if (confirm('Both devices have new stats.\n\nOK = use the other device\'s stats (' + h + ' hands) and drop this device\'s unsynced play.\nCancel = keep this device\'s stats (' + stats.hands + ' hands) and overwrite the other device.')) apply(j.data, j.rev);
+        else { st.rev = j.rev; await push(true); }
+      } catch (e) { say('Sync failed · ' + (e.message || e) + '. Will retry.'); }
+      finally { busy = false; }
+    }
+    window.__syncSoon = function () { if (!st) return; clearTimeout(timer); timer = setTimeout(function () { if (dirty()) sync(false); }, 4000); };
+    btnOn.addEventListener('click', async function () {
+      var code = codeIn.value.trim();
+      if (code.length < 4) { say('Pick a code of at least 4 characters (the same on every device).'); codeIn.focus(); return; }
+      var id = await hash(code);
+      st = { code: code, id: id, rev: 0, sig: null }; keep(); ui();
+      say('Connecting…');
+      busy = true;
+      try {
+        var r = await fetch('/api/sync?id=' + id, { cache: 'no-store' });
+        if (r.status === 404) { await push(false); say('Sync on · this device\'s stats are saved under that code. Enter the same code on your other devices.'); }
+        else if (r.ok) {
+          var j = await r.json(), h = j.data && j.data.stats ? j.data.stats.hands : 0;
+          if (!stats.hands || confirm('Stats already saved under this code (' + h + ' hands).\n\nOK = load them on this device (replaces this device\'s ' + stats.hands + ' hands).\nCancel = overwrite them with this device\'s stats.')) apply(j.data, j.rev);
+          else { st.rev = j.rev; await push(true); }
+        } else throw new Error('status ' + r.status);
+      } catch (e) { say('Couldn\'t reach the sync server (' + (e.message || e) + '). Try again when online.'); st = null; keep(); ui(); }
+      finally { busy = false; }
+    });
+    btnNow.addEventListener('click', function () { say('Syncing…'); sync(true); });
+    btnOff.addEventListener('click', function () { st = null; keep(); ui(); say('Sync off. Stats stay on this device; the copy under the code isn\'t deleted.'); });
+    ui();
+    if (st) {
+      if (st.pendingApply) { st.pendingApply = false; st.sig = sig(); keep(); say('Loaded synced stats · ' + when(st.rev)); }
+      else { say('Sync on · last synced ' + when(st.rev)); sync(false); }
+    }
+    window.addEventListener('online', function () { sync(false); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') sync(false); });
+    setInterval(function () { if (idle()) sync(false); }, 60000);
+  })();
   document.getElementById('resetBtn').addEventListener('click', function () {
     if (!confirm('Reset all trainer stats?')) return;
     stats = freshStats(); save(); renderStats();

@@ -18,6 +18,7 @@ const key = url => {                     // /trainer.html, /trainer?x and /train
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.startsWith('/api/')) return;      // sync calls always go to the network
   const k = key(req.url);
   e.respondWith(
     fetch(req).then(res => {
