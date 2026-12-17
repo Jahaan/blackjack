@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Blackjack expected-value dashboard: 6 decks, dealer hits soft 17, surrender and double-after-split allowed. Perfect-play EV heatmap for every starting hand vs dealer up card, with a Hi-Lo true-count adjustment and basic-strategy deviation highlighting.">
+<meta name="theme-color" content="#0d3b24">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Count Trainer">
 <title>Blackjack Odds — 6 Deck, H17</title>
 <style>
   :root {
@@ -1171,6 +1178,10 @@
   buildControls();
   render();
 })();
+</script>
+<script>
+  // Offline support (see sw.js): register once the page has loaded.
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
 </script>
 </body>
 </html>

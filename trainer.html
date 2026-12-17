@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Blackjack card-counting trainer: auto-dealt shoe game that grades every decision against basic strategy (6 decks, H17, DAS, late surrender) and periodically quizzes you on the Hi-Lo running count.">
+<meta name="theme-color" content="#0d3b24">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Count Trainer">
 <title>Count Trainer</title>
 <style>
   :root {
@@ -3681,6 +3688,10 @@
   }
   main();
 })();
+</script>
+<script>
+  // Offline support (see sw.js): register once the page has loaded.
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
 </script>
 </body>
 </html>

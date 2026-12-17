@@ -79,3 +79,7 @@ git push -u origin main
 python3 -m http.server 4599
 # open http://localhost:4599
 ```
+
+## Offline / install
+
+Both pages work offline. A service worker (`sw.js`) saves a copy of the pages and icons the first time you open the site; after that it always fetches the latest version when you're online and falls back to the saved copy when you're not. Stats are kept in your browser's localStorage, so they work offline too. You can also install it as an app (`manifest.webmanifest`): on iPhone, Share → Add to Home Screen; on Android / desktop Chrome, Install app.
